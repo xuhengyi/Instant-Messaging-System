@@ -1,0 +1,44 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 20px;
+  padding: 10px;
+}
+
+.time {
+  font-size: 0.8rem;
+  color: #adadad;
+}
+
+.sender{
+    font-size: 1.1rem;
+    color: #0e0e0e;
+    margin-left: 15px;
+}
+
+.bubble {
+  border-radius: 10px;
+  width: auto;
+  height: auto;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  padding: 8px;
+}
+
+.me {
+  align-items: flex-end;
+  flex-direction: column;
+}
+
+.others {
+  align-items: flex-start;
+  flex-direction: column;
+}
+
+.meBubble {
+  background-color: rgb(169, 232, 122);
+}
+
+.othersBubble {
+  background-color: #fff;
+}
