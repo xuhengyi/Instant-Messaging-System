@@ -1,0 +1,11 @@
+django==4.1.3
+channels
+daphne
+django-cors-headers
+django-cryptography
+pymysql
+mysqlclient==2.0.3
+pytest
+pytest-django
+coverage
+channels-redis

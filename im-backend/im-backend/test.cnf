@@ -1,0 +1,6 @@
+[client]
+database = imt
+user = test
+password = test
+host = database.10kgFishToday.secoder.local
+poort = 3306
