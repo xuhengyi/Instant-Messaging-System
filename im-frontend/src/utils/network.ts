@@ -4,6 +4,7 @@
  */
 
 import store, { getToken } from "../redux/store";
+import { resetAuth } from "../redux/auth";
 
 export enum NetworkErrorType {
     UNAUTHORIZED,
@@ -30,6 +31,43 @@ export class NetworkError extends Error {
     valueOf(): string { return this.message; }
 }
 
+const getBrowserBackendOrigin = () => {
+    const explicitOrigin = process.env.NEXT_PUBLIC_BROWSER_BACKEND_URL;
+    if (typeof window !== "undefined") {
+        const { protocol, hostname, port } = window.location;
+        if (explicitOrigin) {
+            try {
+                const explicitUrl = new URL(explicitOrigin);
+                return `${explicitUrl.protocol}//${hostname}${explicitUrl.port ? `:${explicitUrl.port}` : ""}`;
+            }
+            catch {
+                return explicitOrigin.replace(/\/$/, "");
+            }
+        }
+        if (port === "13000") {
+            return `${protocol}//${hostname}:18000`;
+        }
+        if (port === "3000") {
+            return `${protocol}//${hostname}:8000`;
+        }
+    }
+    if (explicitOrigin) {
+        return explicitOrigin.replace(/\/$/, "");
+    }
+    return "";
+};
+
+const normalizeRequestUrl = (url: string) => {
+    if (!url.startsWith("/api/")) {
+        return url;
+    }
+    const backendOrigin = getBrowserBackendOrigin();
+    if (!backendOrigin) {
+        return url;
+    }
+    return `${backendOrigin}${url.slice(4)}`;
+};
+
 export const request = async (
     url: string,
     method: "GET" | "POST" | "PUT" | "DELETE",
@@ -38,12 +76,13 @@ export const request = async (
     body?: object,
 ) => {
     const headers = new Headers();
+    headers.append("Content-Type", "application/json");
     if (needAuth) {
         const token = getToken(store.getState(), userId);
         headers.append("Authorization", token);
     }
 
-    const response = await fetch(url, {
+    const response = await fetch(normalizeRequestUrl(url), {
         method,
         body: body && JSON.stringify(body),
         headers,
@@ -54,6 +93,13 @@ export const request = async (
 
     // HTTP status 401
     if (response.status === 401 && code === 2) {
+        store.dispatch(resetAuth());
+        if (typeof window !== "undefined") {
+            localStorage.removeItem("reduxState");
+            if (window.location.pathname !== "/") {
+                window.location.assign("/");
+            }
+        }
         throw new NetworkError(
             NetworkErrorType.UNAUTHORIZED,
             "[401] " + data.info,
@@ -108,7 +154,7 @@ export const wrapQueryString = (
     const entries = Object.entries(queryParam);
     url += "?";
     for (const [key, value] of entries){
-        url += `${key}=${value? value: ""}&`;
+        url += `${encodeURIComponent(key)}=${encodeURIComponent(value ? String(value) : "")}&`;
     }
     return url;
 };

@@ -2,6 +2,8 @@ export interface User {
     userId: number;             // user id
     username: string;           // username
     avatar: string;             // avatar url
+    displayName?: string;
+    role?: string;
     readIndex?: number;
     isAdmin?: boolean;
 }
@@ -12,11 +14,16 @@ export interface Message {
     messageId: number;         // 消息ID
     conversationId: number;    // 会话ID
     senderId: number;          // 发送者ID
+    messageType?: "text" | "image" | "file" | "link" | "system";
+    clientMessageId?: string;
     messageBody: string;       // 消息内容
+    metadata?: Record<string, any>;
     createTime: number;        // 时间戳
+    updatedTime?: number;
     replies?: number;          // 回复的消息的 ID
     repliedCount?: number;     // 被回复的数量
     isDeleted?: boolean;       // 用于删除聊天记录
+    isEdited?: boolean;
 }
 
 export interface Conversation {
@@ -29,6 +36,23 @@ export interface Conversation {
     lastMessage?: Message;                      // 最后一条消息
     notices?: Notice[];                         // 历史群公告
     owner?: number;                             // 群主ID
+    description?: string;
+    isDiscoverable?: boolean;
+    memberCount?: number;
+    preferences?: {
+        isPinned?: boolean;
+        isMuted?: boolean;
+        isArchived?: boolean;
+    };
+}
+
+export interface DiscoverableConversation {
+    conversationId: number;
+    conversationName: string;
+    description?: string;
+    memberCount: number;
+    ownerId?: number;
+    hasPendingRequest?: boolean;
 }
 
 export const conversationName = (conversation: Conversation | undefined, userId: number) => {

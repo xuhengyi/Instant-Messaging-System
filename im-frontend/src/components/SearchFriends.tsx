@@ -4,7 +4,7 @@ interface SearchFriendsModalProps {
     searchList: {
         id: number; convName: string; avatar: string;
     }[];
-    addFriend: (token: string, userId: number, targetUserId: number) => void;
+    addFriend: (token: string, userId: number, targetUserId: number) => Promise<void> | void;
     token: string;
     userId: number;
     showsearchList: boolean;

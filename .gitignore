@@ -1,0 +1,12 @@
+.venv/
+artifacts/
+*.pyc
+__pycache__/
+*.sqlite3
+*.sqlite
+im-backend/im-backend/test_db.sqlite3
+im-backend/im-backend/db.sqlite3
+im-backend/im-backend/db.sqlite3-shm
+im-backend/im-backend/db.sqlite3-wal
+im-backend/im-backend/audit.log
+docs/interview-summary.md

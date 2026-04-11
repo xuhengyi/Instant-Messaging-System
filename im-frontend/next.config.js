@@ -1,7 +1,6 @@
 /** @type {import('next').NextConfig} */
 
-// Change to your backend URL in production
-const BACKEND_URL = process.env.NEXT_PUBLIC_PRODUCT ? "https://im-backend-10kgFishToday.app.secoder.net/" : "http://127.0.0.1:8000/";
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:8000/";
 
 const nextConfig = {
     output: "standalone",

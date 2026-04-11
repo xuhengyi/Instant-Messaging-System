@@ -15,51 +15,51 @@ const LoginScreen = () => {
         <div style={{ backgroundColor: "#2048b7", backgroundSize: "cover", textAlign: "center", height: "100vh", display: "flex", justifyContent: "center", alignItems: "center" }}>
             <Card title={<span style={{ fontSize: "44px" }}>IM</span>} bordered={true} style={{ width: "80%", maxWidth: 520, height: "60%", maxHeight: 450 }}>
                 <Tabs type="card" defaultActiveKey="1" centered style={{ marginTop: "-20px" }}>
-                    <Tabs.TabPane tab="LOGIN" key="1">
+                    <Tabs.TabPane tab="登录" key="1">
                         <Form
                             name="normal_login"
                             className="login-form"
                         >
                             <Form.Item
-                                label="Username"
+                                label="用户名"
                                 name="username"
-                                rules={[{ required: true, message: "Please input your username!" }]}
+                                rules={[{ required: true, message: "请输入用户名" }]}
                             >
                                 <Input value={username} onChange={(e) => setUsername(e.target.value)} />
                             </Form.Item>
                             <Form.Item
-                                label="Password"
+                                label="密码"
                                 name="password"
-                                rules={[{ required: true, message: "Please input your password!" }]}
+                                rules={[{ required: true, message: "请输入密码" }]}
                             >
                                 <Input.Password value={password} onChange={(e) => setPassword(e.target.value)} />
                             </Form.Item>
                             <Form.Item wrapperCol={{ offset: 2, span: 20 }} style={{ marginTop: "40px" }}>
-                                <Button type="primary" htmlType="submit" block style={{ height: "56PX", borderRadius: "12PX" }} onClick={() => login(username, password, dispatch, router)} disabled={username === "" || password === ""}>Login</Button>
+                                <Button type="primary" htmlType="submit" block style={{ height: "56PX", borderRadius: "12PX" }} onClick={() => login(username, password, dispatch, router)} disabled={username === "" || password === ""}>登录</Button>
                             </Form.Item>
                         </Form>
                     </Tabs.TabPane>
-                    <Tabs.TabPane tab="REGISTER" key="2">
+                    <Tabs.TabPane tab="注册" key="2">
                         <Form
                             name="register"
                             className="register-form"
                         >
                             <Form.Item
-                                label="Username"
+                                label="用户名"
                                 name="username"
-                                rules={[{ required: true, message: "Please input your username!" }]}
+                                rules={[{ required: true, message: "请输入用户名" }]}
                             >
                                 <Input value={username} onChange={(e) => setUsername(e.target.value)} />
                             </Form.Item>
                             <Form.Item
-                                label="Password"
+                                label="密码"
                                 name="password"
-                                rules={[{ required: true, message: "Please input your password!" }]}
+                                rules={[{ required: true, message: "请输入密码" }]}
                             >
                                 <Input.Password value={password} onChange={(e) => setPassword(e.target.value)} />
                             </Form.Item>
                             <Form.Item
-                                label="Confirm Password"
+                                label="确认密码"
                                 name="confirmed password"
                                 dependencies={["password"]}
                                 rules={[
@@ -71,7 +71,7 @@ const LoginScreen = () => {
                                             if (!value || getFieldValue("password") === value) {
                                                 return Promise.resolve();
                                             }
-                                            return Promise.reject(new Error("The new password that you entered do not match!"));
+                                            return Promise.reject(new Error("两次输入的密码不一致"));
                                         },
                                     }),
                                 ]}
@@ -79,7 +79,7 @@ const LoginScreen = () => {
                                 <Input.Password value={confirmedPassword} onChange={(e) => setConfirmedPassword(e.target.value)} />
                             </Form.Item>
                             <Form.Item wrapperCol={{ offset: 2, span: 20 }} style={{ marginTop: "40px" }}>
-                                <Button type="primary" htmlType="submit" block style={{ height: "56PX", borderRadius: "12PX" }} onClick={() => register(username, password, dispatch, router)} disabled={username === "" || password === "" || password !== confirmedPassword}>Register</Button>
+                                <Button type="primary" htmlType="submit" block style={{ height: "56PX", borderRadius: "12PX" }} onClick={() => register(username, password, dispatch, router)} disabled={username === "" || password === "" || password !== confirmedPassword}>注册</Button>
                             </Form.Item>
                         </Form>
                     </Tabs.TabPane>

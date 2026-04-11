@@ -1,4 +1,5 @@
 import { request, wrapQueryString } from "./network";
+import { DiscoverableConversation } from "./types";
 
 
 export interface CreateArgs {
@@ -36,7 +37,7 @@ export async function Invite({
     inviteUserId,
     conversationId,
 }: InviteArgs) {
-    const data = await request(
+    return request(
         "/api/conversation/invite",
         "POST",
         true,
@@ -47,7 +48,6 @@ export async function Invite({
             conversationId,
         }
     );
-    return data.info as string;
 }
 
 export interface QuitArgs {
@@ -174,13 +174,15 @@ export interface AcceptArgs {
     userId: number;
     requestId: number;
     conversationId: number;
+    action?: "accept" | "decline";
 }
 export async function Accept({
     userId,
     requestId,
     conversationId,
+    action,
 }: AcceptArgs) {
-    const data = await request(
+    return request(
         "/api/conversation/accept",
         "POST",
         true,
@@ -189,9 +191,9 @@ export async function Accept({
             userId,
             requestId,
             conversationId,
+            action,
         }
     );
-    return data.info as string;
 }
 
 export interface RequestsArgs {
@@ -212,4 +214,74 @@ export async function Requests({
         userId
     );
     return data.requests;
+}
+
+export interface ConversationPreferencesArgs {
+    userId: number;
+    conversationId: number;
+    isPinned?: boolean;
+    isMuted?: boolean;
+    isArchived?: boolean;
+}
+
+export async function UpdateConversationPreferences({
+    userId,
+    conversationId,
+    isPinned,
+    isMuted,
+    isArchived,
+}: ConversationPreferencesArgs) {
+    const data = await request(
+        "/api/conversation/preferences",
+        "POST",
+        true,
+        userId,
+        {
+            userId,
+            conversationId,
+            ...(isPinned !== undefined ? { isPinned } : {}),
+            ...(isMuted !== undefined ? { isMuted } : {}),
+            ...(isArchived !== undefined ? { isArchived } : {}),
+        }
+    );
+    return data.conversation;
+}
+
+export async function UpdateConversationVisibility(userId: number, conversationId: number, isDiscoverable: boolean) {
+    const data = await request(
+        "/api/conversation/update",
+        "POST",
+        true,
+        userId,
+        {
+            userId,
+            conversationId,
+            isDiscoverable,
+        }
+    );
+    return data.conversation;
+}
+
+export async function DiscoverConversations(userId: number, query = "") {
+    const data = await request(
+        wrapQueryString("/api/conversation/discover", { userId, q: query }),
+        "GET",
+        true,
+        userId
+    );
+    return data.conversations as DiscoverableConversation[];
+}
+
+export async function CreateConversationJoinRequest(userId: number, conversationId: number, note = "") {
+    return request(
+        "/api/conversation/request/create",
+        "POST",
+        true,
+        userId,
+        {
+            userId,
+            conversationId,
+            note,
+        }
+    );
 }

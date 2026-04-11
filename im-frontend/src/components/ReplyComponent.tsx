@@ -8,7 +8,8 @@ export interface ReplyButtonProps {
     closePopOver: () => void;
   messageId: number;
   replyCount?: number;
-  deleteMessage: (messageId: number) => Promise<void>
+  deleteMessage: (messageId: number) => Promise<void>;
+  canDelete: boolean;
 }
 
 export const replyButton: React.FC<ReplyButtonProps> = ({
@@ -17,6 +18,7 @@ export const replyButton: React.FC<ReplyButtonProps> = ({
   messageId,
   replyCount,
   deleteMessage,
+  canDelete,
 }) => {
   const onClick = () => {
         setReplyMessage(messageId);
@@ -28,8 +30,12 @@ export const replyButton: React.FC<ReplyButtonProps> = ({
         <a type="primary" onClick={onClick}>
           回复
         </a>
-        <span style={{marginInline:"4px"}}>|</span>
-        <a  onClick={async () => {await deleteMessage(messageId);}}>删除</a>
+        {canDelete ? (
+          <>
+            <span style={{marginInline:"4px"}}>|</span>
+            <a onClick={async () => {await deleteMessage(messageId);}}>删除</a>
+          </>
+        ) : null}
         {(replyCount && replyCount > 0)?(<span>{" | 回复数: " + replyCount}</span>):<></>}
         </div>
     );
@@ -109,6 +115,5 @@ export const RepliedTextDisplayBubble: React.FC<RepliedTextDisplayBubbleProps> =
     </>
     );
 };
-
 
 

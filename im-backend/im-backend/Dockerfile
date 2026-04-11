@@ -1,15 +1,19 @@
-FROM python:3.9
+ARG PYTHON_BASE_IMAGE=docker.m.daocloud.io/library/python:3.12-slim
+FROM ${PYTHON_BASE_IMAGE}
 
 WORKDIR /app
 
 COPY requirements.txt .
 
-RUN pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-EXPOSE 80
+RUN chmod +x start.sh
 
-ENV PRODUCT 1
+EXPOSE 8000
+
+ENV IM_DEBUG=0
+ENV IM_SQLITE_PATH=/app/db.sqlite3
 
 CMD ["./start.sh"]

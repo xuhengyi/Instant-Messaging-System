@@ -27,10 +27,10 @@ export class CachedData extends Dexie {
 
   // 从服务器拉取新消息 (用户消息链) 并更新本地缓存
   async pullMessages(userId: number) {
-    const latestMessage = await this.messages.orderBy("createTime").last(); // 获取本地缓存中最新的一条消息
-    const after = latestMessage?.createTime; // 以最新消息的时间戳作为游标
+    const cachedMessages = await this.messages.toArray();
+    const after = cachedMessages.reduce((max, message) => Math.max(max, message.updatedTime || message.createTime || 0), 0);
     const newMessages = await pullMessages({ userId, after}); // 从服务器获取更新的消息列表
-    await this.messages.bulkAdd(newMessages); // 使用bulkPut方法批量更新本地缓存
+    await this.messages.bulkPut(newMessages); // 使用bulkPut方法批量更新本地缓存
   }
 
   // 查询指定会话的所有消息
@@ -46,10 +46,18 @@ export class CachedData extends Dexie {
     await this.messages.put(message);
   }
 
-  async deleteMessage(messageId: number){
-    await this.messages.update(messageId, (message) => {
-      message.isDeleted = true;
-    });
+  async reconcileMessage(message: Message){
+    if (message.clientMessageId) {
+      const optimistic = (await this.messages.toArray()).find((item) => item.clientMessageId === message.clientMessageId && item.messageId < 0);
+      if (optimistic) {
+        await this.messages.delete(optimistic.messageId);
+      }
+    }
+    await this.messages.put(message);
+  }
+
+  async removeMessage(messageId: number){
+    await this.messages.delete(messageId);
   }
 
   /* // 回复数加一

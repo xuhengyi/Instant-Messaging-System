@@ -1,54 +1,79 @@
 from django.db import models
-from conversation.models import Conversation
-from utils import utils_time
-from utils.utils_request import return_field
-from utils.utils_require import MAX_CHAR_LENGTH, MAX_PASSWD_LENGTH, MAX_PHONE_LENGTH, MAX_USERNAME_LENGTH
-from django_cryptography.fields import encrypt
-from user.models import User
-import hashlib
-import random, string
-# Create your models here.
+from django.utils import timezone
 
-class Friend(models.Model):
-    # from user_id to friend_user_id
-    user_id = models.ForeignKey(User, on_delete = models.CASCADE, related_name='req_sent+')
-    friend_user_id = models.ForeignKey(User, on_delete = models.CASCADE, related_name ='req_recv+')
-    update_time = models.FloatField(default=utils_time.get_timestamp)
-    accepted = models.BooleanField()
-    tag = models.CharField(max_length=MAX_CHAR_LENGTH, default='')
-    conversation = models.ForeignKey(Conversation, on_delete = models.CASCADE, related_name = "friends", null=True)
+
+class FriendRequest(models.Model):
+    STATUS_PENDING = "pending"
+    STATUS_ACCEPTED = "accepted"
+    STATUS_DECLINED = "declined"
+    STATUS_CANCELLED = "cancelled"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending"),
+        (STATUS_ACCEPTED, "Accepted"),
+        (STATUS_DECLINED, "Declined"),
+        (STATUS_CANCELLED, "Cancelled"),
+    ]
+
+    request_id = models.BigAutoField(primary_key=True)
+    sender = models.ForeignKey("user.User", on_delete=models.CASCADE, related_name="sent_friend_requests")
+    receiver = models.ForeignKey("user.User", on_delete=models.CASCADE, related_name="received_friend_requests")
+    request_message = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    created_at = models.DateTimeField(default=timezone.now)
+    responded_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        indexes = [models.Index(fields=["user_id"])]
-        unique_together = ('user_id', 'friend_user_id')
+        ordering = ("-created_at", "-request_id")
+        indexes = [
+            models.Index(fields=["sender", "status"]),
+            models.Index(fields=["receiver", "status"]),
+        ]
 
-    def add_tag(self, tag = 'default'):
-        if self.accepted:
-            self.tag = tag
-        # FIXME: enclose `else`
-
-    def serialize(self):
-        # @return info for request sender
-        sender = self.user_id
+    def serialize(self) -> dict:
         return {
-            "user_id": sender.user_id,
-            "username": sender.user_name,
-            "avatar": sender.gravatar_url(),
+            "requestId": self.request_id,
+            "sender": self.sender.serialize_summary(),
+            "receiver": self.receiver.serialize_summary(),
+            "message": self.request_message,
+            "status": self.status,
+            "createdAt": self.created_at.isoformat(),
+            "respondedAt": self.responded_at.isoformat() if self.responded_at else None,
         }
 
-    def friend_serialize(self):
-        friend = self.friend_user_id
+
+class Friend(models.Model):
+    contact_id = models.BigAutoField(primary_key=True)
+    owner_user = models.ForeignKey("user.User", on_delete=models.CASCADE, related_name="contacts")
+    friend_user = models.ForeignKey("user.User", on_delete=models.CASCADE, related_name="contact_of")
+    conversation = models.ForeignKey(
+        "conversation.Conversation",
+        on_delete=models.SET_NULL,
+        related_name="linked_contacts",
+        null=True,
+        blank=True,
+    )
+    alias = models.CharField(max_length=80, blank=True)
+    category = models.CharField(max_length=64, default="Colleagues")
+    is_favorite = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("friend_user__display_name", "friend_user__user_name")
+        unique_together = ("owner_user", "friend_user")
+        indexes = [
+            models.Index(fields=["owner_user", "friend_user"]),
+            models.Index(fields=["owner_user", "category"]),
+        ]
+
+    def serialize(self) -> dict:
+        friend = self.friend_user.serialize_summary()
         return {
-            "user_id": friend.user_id,
-            "username": friend.user_name,
-            "avatar": friend.gravatar_url(),
-            "group": self.tag
+            "contactId": self.contact_id,
+            "conversationId": self.conversation_id,
+            "alias": self.alias,
+            "category": self.category,
+            "isFavorite": self.is_favorite,
+            "displayName": self.alias or self.friend_user.display_name,
+            **friend,
         }
-
-    def save(self ,*args, **kargs):
-        if self.accepted and self.tag == '':
-            self.tag = 'default'
-        super().save(*args, **kargs)
-
-    def __str__(self) -> str:
-        return self.user_id

@@ -1,467 +1,458 @@
-import { FAILURE_PREFIX, LOGIN_FAILED, LOGIN_SUCCESS_PREFIX, REGISTER_FAILED, REGISTER_SUCCESS, CANCELLATION_FAILED, CANCELLATION_SUCCESS, LOGOUT_FAILED, LOGOUT_SUCCESS } from "../constants/string";
 import { message } from "antd";
-import { resetAuth, setName, deleteUser, putUser } from "../redux/auth";
-import {User,Message,Conversation } from "./types";
+import { FAILURE_PREFIX, LOGIN_FAILED, LOGIN_SUCCESS_PREFIX, REGISTER_FAILED, REGISTER_SUCCESS, CANCELLATION_FAILED, CANCELLATION_SUCCESS, LOGOUT_FAILED, LOGOUT_SUCCESS } from "../constants/string";
+import { deleteUser, putUser, setName } from "../redux/auth";
+import { Conversation } from "./types";
+import { request, wrapQueryString } from "./network";
+import { confirmAction, notifyError, notifyInfo, notifySuccess } from "./ui";
 import { NextRouter } from "next/router";
 
-//获取会话列表
-export const getConversationsList = (token: string, userId: number, setConversation: React.Dispatch<React.SetStateAction<Conversation[]>>) => {
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/conversation/list`, {
-    fetch(`api/conversation/list?userId=${userId}`, {
-        method: "GET",
-        headers: {
-            "Content-Type": "application/json",
-            "Authorization": `${token}`
-        },
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                const conversations = res.conversations;
-                setConversation([]);
-                conversations.forEach((conversation: Conversation) => {
-                    const newConversation = {
-                        conversationId: conversation.conversationId,
-                        conversationName: conversation.conversationName,
-                        conversationType: conversation.conversationType,
-                        readIndex: {}as Record<number, number>,  // 创建一个空对象来存储每个成员的已读时间戳
-                        members: conversation.members,
-                        notices: conversation.notices,
-                        owner: conversation.owner,
-                    };
-                    // 遍历成员列表，将每个成员的已读时间戳添加到新会话对象的 readIndex 中
-                    for (const member of conversation.members) {
-                        newConversation.readIndex[member.userId] = member.readIndex !== undefined ? member.readIndex : 0;
-                    }
-                    setConversation(prevConversation => [...prevConversation, { ...newConversation }]);
-                });
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err));
+
+interface ListItem {
+    id: number;
+    convName: string;
+    avatar: string;
+}
+
+interface FriendListItem extends ListItem {
+    group: string;
+    member: number[];
+}
+
+
+const toConversation = (conversation: any): Conversation => {
+    const readIndex: Record<number, number> = {};
+    (conversation.members || []).forEach((member: any) => {
+        readIndex[member.userId] = member.readIndex ?? 0;
+    });
+
+    return {
+        conversationId: conversation.conversationId,
+        conversationName: conversation.conversationName,
+        conversationType: conversation.conversationType,
+        readIndex,
+        members: conversation.members,
+        notices: conversation.notices,
+        owner: conversation.owner,
+        lastMessage: conversation.lastMessage,
+        unRead: conversation.unRead ?? conversation.unreadCount ?? 0,
+        preferences: conversation.preferences,
+        description: conversation.description,
+        isDiscoverable: conversation.isDiscoverable,
+        memberCount: conversation.memberCount,
+    };
 };
 
-//同意好友申请
-export const accept = (token: string, userId: number, targetUserId: number) => {
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/friend/operate`, {
-        fetch(`api/friend/operate?op_type=accept`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "Authorization": `${token}`
-        },
-        body: JSON.stringify({
-            request_user_id: userId,
-            target_user_id: targetUserId,
-        }),
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                alert("成功添加好友");
-            }
-            else {
-                alert("添加好友失败" + res.code);
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err.message));
-};
 
-//获取好友申请列表
-export const getRequestsList = (token: string,userId:number,setrequestsList: React.Dispatch<React.SetStateAction<{ id: number; convName: string; avatar: string; }[]>>) => {
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/friend/requests`, {
-        fetch(`api/friend/requests?user_id=${userId}`, {
-            method: "GET",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": `${token}`
-            },
-        })
-            .then((res) => res.json())
-            .then((res) => {
-                if (Number(res.code) === 0) {
-                    const users = res.requests;
-                    users.forEach((user: { user_id: number; username: string; avatar: string}) => {
-                    const newrequestsList = {
-                        id: user.user_id,
-                        convName: user.username,
-                        avatar: user.avatar,
-                    };
-                    setrequestsList(prevrequestsList => [...prevrequestsList, { ...newrequestsList }]);
-                });
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err.message));
-};
-
-//添加好友
-export const addFriend = (token: string, userId: number, targetUserId: number) => {
-    const confirmDelete = window.confirm("是否确认发送好友申请?");
-    if (confirmDelete) {
-        //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/friend/operate`, {
-        fetch(`api/friend/operate?op_type=add`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": `${token}`
-            },
-            body: JSON.stringify({
-                request_user_id: userId,
-                target_user_id: targetUserId,
-            }),
-        })
-            .then((res) => res.json())
-            .then((res) => {
-                if (Number(res.code) === 0) {
-                    alert("成功发送好友申请，等待对方确认");
-                }
-                else {
-                    alert("发送好友申请失败" + res.code);
-                }
-            })
-            .catch((err) => alert(FAILURE_PREFIX + err.message));
+export const getConversationsList = async (
+    token: string,
+    userId: number,
+    setConversation: React.Dispatch<React.SetStateAction<Conversation[]>>,
+    query = "",
+) => {
+    try {
+        const data = await request(
+            wrapQueryString("/api/conversation/list", { userId, q: query }),
+            "GET",
+            true,
+            userId
+        );
+        setConversation((data.conversations || []).map(toConversation));
+    }
+    catch (error) {
+        notifyError(FAILURE_PREFIX + String(error));
     }
 };
 
-//搜索用户
-export const search = (setsearchList: React.Dispatch<React.SetStateAction<{ id: number; convName: string; avatar: string; }[]>>, searchUser: string) => {
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/friend/search`, {
-    fetch(`api/friend/search?username=${searchUser}`, {
-        method: "GET",
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                const users = res.users;
-                setsearchList([]);
-                users.forEach((user: { user_id: number; username: string; avatar: string }) => {
-                    const newsearchList = {
-                        id: user.user_id,
-                        convName: user.username,
-                        avatar: user.avatar,
-                    };
-                    setsearchList(prevsearchList => [...prevsearchList, { ...newsearchList }]);
-                });
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err.message));
-};
 
-//删除好友
-export const deleteFriend = (token: string, userId: number, targetUserId: number | undefined, setfriendList: React.Dispatch<React.SetStateAction<{ id: number; convName: string; avatar: string; group: string; member: number[] }[]>>, currentFriend: number) => {
-    const confirmDelete = window.confirm("是否确认删除好友?");
-    if (confirmDelete) {
-        //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/friend/operate`, {
-        fetch(`api/friend/operate?op_type=delete`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": `${token}`
-            },
-            body: JSON.stringify({
+export const accept = async (token: string, userId: number, targetUserId: number) => {
+    try {
+        await request(
+            "/api/friend/operate?op_type=accept",
+            "POST",
+            true,
+            userId,
+            {
                 request_user_id: userId,
                 target_user_id: targetUserId,
-            }),
-        })
-            .then((res) => res.json())
-            .then((res) => {
-                if (Number(res.code) === 0) {
-                    alert("删除好友成功");
-                    setfriendList(prevList => {
-                        return prevList.filter((friend, index) => index !== currentFriend);
-                    });
-                }
-                else {
-                    alert("好友删除失败" + res.code);
-                }
-            })
-            .catch((err) => alert(FAILURE_PREFIX + err.message));
+            },
+        );
+        notifySuccess("已通过好友申请");
+    }
+    catch (error) {
+        notifyError("通过好友申请失败：" + String(error));
     }
 };
 
-//修改分组
-export const group = (token: string, userId: number, targetUserId: number | undefined, group: string | undefined, seteditGroup: React.Dispatch<React.SetStateAction<boolean>>) => {
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/friend/group`, {
-    fetch(`api/friend/group`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "Authorization": `${token}`
-        },
-        body: JSON.stringify({
-            request_user_id: userId,
-            target_user_id: targetUserId,
-            group
-        }),
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                alert("分组成功");
-                seteditGroup(false);
-            }
-            else {
-                alert("分组修改失败" + res.info);
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err.message));
-};
 
-//获取好友列表
-export const getFriendsList = (token: string, userId: number, setfriendList: React.Dispatch<React.SetStateAction<{ id: number; convName: string; avatar: string; group: string; member: number[] }[]>>) => {
-    //fetch(`http://127.0.0.1:4523/m2/4182071-0-default/161249762`, {
-    fetch(`api/friend/list?user_id=${userId}`, {
-        method: "GET",
-        headers: {
-            "Content-Type": "application/json",
-            "Authorization": `${token}`
-        },
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                const friends = res.friends;
-                setfriendList([]);
-                friends.forEach((friend: { user_id: number; username: string; avatar: string; group: string }) => {
-                    const newfriendList = {
-                        id: friend.user_id,
-                        convName: friend.username,
-                        avatar: friend.avatar,
-                        group: friend.group,
-                        member: [friend.user_id]
-                    };
-                    setfriendList(prevfriendList => [...prevfriendList, { ...newfriendList }]);
-                });
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err));
+export const getRequestsList = async (
+    token: string,
+    userId: number,
+    setrequestsList: React.Dispatch<React.SetStateAction<ListItem[]>>
+) => {
+    try {
+        const data = await request(
+            wrapQueryString("/api/friend/requests", { user_id: userId }),
+            "GET",
+            true,
+            userId
+        );
+        setrequestsList(
+            (data.requests || []).map((user: { user_id: number; username: string; avatar: string }) => ({
+                id: user.user_id,
+                convName: user.username,
+                avatar: user.avatar,
+            }))
+        );
+    }
+    catch (error) {
+        notifyError(FAILURE_PREFIX + String(error));
+    }
 };
 
 
-
-//获取当前用户信息
-export const getUserInfo = (token: string, userId: number, setUserData: React.Dispatch<React.SetStateAction<{ username: string, avatar: string, email: string, phone: string, password: string }>>) => {
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/user/info`, {
-    fetch(`api/user/info?user_id=${userId}`, {
-        method: "GET",
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                setUserData(prevState => ({
-                    ...prevState,
-                    username: res.username,
-                    avatar: res.avatar
-                }));
-            }
-            else {
-                alert("获取信息失败" + res.info);
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err.message));
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/user/private`, {
-    fetch(`api/user/private?user_id=${userId}`, {
-        method: "GET",
-        headers: {
-            "Content-Type": "application/json",
-            "Authorization": `${token}`
-        },
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                setUserData(prevState => ({
-                    ...prevState,
-                    email: res.email,
-                    phone: res.phone
-                }));
-            }
-            else {
-                alert("获取信息失败" + res.info);
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err.message));
-};
-
-//账户注销
-export const deleteAccount = (token: string, userId: number, username: string, router: any, dispatch: any) => {
-    const confirmLogout = window.confirm("是否确认注销？");
-    if (confirmLogout) {
-        //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/user/user_delete`, {
-        fetch(`api/user/user_delete`, {
-            method: "DELETE",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": `${token}`
+export const addFriend = async (token: string, userId: number, targetUserId: number) => {
+    const confirmed = await confirmAction("发送好友申请", "确认向该用户发送好友申请吗？");
+    if (!confirmed) {
+        return;
+    }
+    try {
+        await request(
+            "/api/friend/operate?op_type=add",
+            "POST",
+            true,
+            userId,
+            {
+                request_user_id: userId,
+                target_user_id: targetUserId,
             },
-            body: JSON.stringify({
+        );
+        notifySuccess("好友申请已发送，等待对方处理");
+    }
+    catch (error) {
+        notifyError("发送好友申请失败：" + String(error));
+    }
+};
+
+
+export const search = async (
+    token: string,
+    setsearchList: React.Dispatch<React.SetStateAction<ListItem[]>>,
+    searchUser: string
+) => {
+    try {
+        const data = await request(
+            wrapQueryString("/api/friend/search", { username: searchUser }),
+            "GET",
+            true
+        );
+        setsearchList(
+            (data.users || []).map((user: { user_id: number; username: string; avatar: string }) => ({
+                id: user.user_id,
+                convName: user.username,
+                avatar: user.avatar,
+            }))
+        );
+    }
+    catch (error) {
+        notifyError(FAILURE_PREFIX + String(error));
+    }
+};
+
+
+export const deleteFriend = async (
+    token: string,
+    userId: number,
+    targetUserId: number | undefined,
+    setfriendList: React.Dispatch<React.SetStateAction<FriendListItem[]>>,
+    currentFriend: number
+) => {
+    const confirmed = await confirmAction("删除好友", "确认删除该好友吗？");
+    if (!confirmed || !targetUserId) {
+        return;
+    }
+    try {
+        await request(
+            "/api/friend/operate?op_type=delete",
+            "POST",
+            true,
+            userId,
+            {
+                request_user_id: userId,
+                target_user_id: targetUserId,
+            },
+        );
+        notifySuccess("好友已删除");
+        setfriendList((prevList) => prevList.filter((_, index) => index !== currentFriend));
+    }
+    catch (error) {
+        notifyError("删除好友失败：" + String(error));
+    }
+};
+
+
+export const group = async (
+    token: string,
+    userId: number,
+    targetUserId: number | undefined,
+    groupName: string | undefined,
+    seteditGroup: React.Dispatch<React.SetStateAction<boolean>>
+) => {
+    try {
+        await request(
+            "/api/friend/group",
+            "POST",
+            true,
+            userId,
+            {
+                request_user_id: userId,
+                target_user_id: targetUserId,
+                group: groupName,
+            },
+        );
+        notifySuccess("好友分组已更新");
+        seteditGroup(false);
+    }
+    catch (error) {
+        notifyError("好友分组更新失败：" + String(error));
+    }
+};
+
+
+export const getFriendsList = async (
+    token: string,
+    userId: number,
+    setfriendList: React.Dispatch<React.SetStateAction<FriendListItem[]>>
+) => {
+    try {
+        const data = await request(
+            wrapQueryString("/api/friend/list", { user_id: userId }),
+            "GET",
+            true,
+            userId
+        );
+        const friends = data.friends || data.contacts || [];
+        setfriendList(
+            friends.map((friend: any) => ({
+                id: friend.user_id ?? friend.userId,
+                convName: friend.username ?? friend.displayName,
+                avatar: friend.avatar ?? friend.avatarUrl ?? "",
+                group: friend.group ?? friend.category ?? "默认分组",
+                member: [friend.user_id ?? friend.userId],
+            }))
+        );
+    }
+    catch (error) {
+        notifyError(FAILURE_PREFIX + String(error));
+    }
+};
+
+
+export const getUserInfo = async (
+    token: string,
+    userId: number,
+    setUserData: React.Dispatch<React.SetStateAction<{ username: string, avatar: string, email: string, phone: string, password: string }>>
+) => {
+    try {
+        const basic = await request(
+            wrapQueryString("/api/user/info", { user_id: userId }),
+            "GET",
+            false
+        );
+        setUserData((prevState) => ({
+            ...prevState,
+            username: basic.username,
+            avatar: basic.avatar,
+        }));
+
+        const privateInfo = await request(
+            wrapQueryString("/api/user/private", { user_id: userId }),
+            "GET",
+            true,
+            userId
+        );
+        setUserData((prevState) => ({
+            ...prevState,
+            email: privateInfo.email,
+            phone: privateInfo.phone,
+        }));
+    }
+    catch (error) {
+        notifyError("获取用户信息失败：" + String(error));
+    }
+};
+
+
+export const deleteAccount = async (
+    token: string,
+    userId: number,
+    username: string,
+    currentPassword: string,
+    router: any,
+    dispatch: any
+) => {
+    const confirmed = await confirmAction("注销账号", "注销后当前账号将被停用，确认继续吗？");
+    if (!confirmed) {
+        return;
+    }
+    if (!currentPassword) {
+        notifyInfo("请输入当前密码后再执行注销");
+        return;
+    }
+    try {
+        await request(
+            "/api/user/user_delete",
+            "DELETE",
+            true,
+            userId,
+            {
                 user_id: userId,
-            }),
-        })
-            .then((res) => res.json())
-            .then((res) => {
-                if (Number(res.code) === 0) {
-                    alert(CANCELLATION_SUCCESS + username);
-                    dispatch(deleteUser(userId));
-                    router.push("/");
-                }
-                else {
-                    alert(CANCELLATION_FAILED + res.info);
-                }
-            })
-            .catch((err) => alert(FAILURE_PREFIX + err));
+                currentPassword,
+            },
+        );
+        notifySuccess(CANCELLATION_SUCCESS + username);
+        dispatch(deleteUser(userId));
+        router.push("/");
+    }
+    catch (error) {
+        notifyError(CANCELLATION_FAILED + String(error));
     }
 };
 
-//账户登出
-export const logout = (token: string, userId: number, router: any, dispatch: any) => {
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/user/logout`, {
-    fetch(`api/user/logout`, {
-        method: "DELETE",
-        headers: {
-            "Content-Type": "application/json",
-            "Authorization": `${token}`
-        },
-        body: JSON.stringify({
-            user_id: userId,
-        }),
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                alert(LOGOUT_SUCCESS);
-                dispatch(deleteUser(userId));
-                router.push("/");
-            }
-            else {
-                alert(LOGOUT_FAILED + res.info);
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err));
+
+export const logout = async (token: string, userId: number, router: any, dispatch: any) => {
+    try {
+        await request(
+            "/api/user/logout",
+            "DELETE",
+            true,
+            userId,
+            {
+                user_id: userId,
+            },
+        );
+        notifySuccess(LOGOUT_SUCCESS);
+        dispatch(deleteUser(userId));
+        router.push("/");
+    }
+    catch (error) {
+        notifyError(LOGOUT_FAILED + String(error));
+    }
 };
 
-//修改用户名
-export const reName = (token: string, userId: number, dispatch: any, userData: { username: string; avatar: string; email: string; phone: string; password: string }, setEditMode: React.Dispatch<React.SetStateAction<{ username: boolean, email: boolean, phone: boolean, password: boolean }>>) => {
+
+export const reName = async (
+    token: string,
+    userId: number,
+    dispatch: any,
+    userData: { username: string; avatar: string; email: string; phone: string; password: string },
+    setEditMode: React.Dispatch<React.SetStateAction<{ username: boolean, email: boolean, phone: boolean, password: boolean }>>
+) => {
     if (userData.username === "") {
-        message.info("用户名不能为空！");
+        notifyInfo("用户名不能为空");
+        return;
     }
-    else {
-        //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/user/rename`, {
-        fetch(`api/user/rename`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": `${token}`
-            },
-            body: JSON.stringify({
+    try {
+        await request(
+            "/api/user/rename",
+            "POST",
+            true,
+            userId,
+            {
                 user_id: userId,
-                newname: userData.username
-            }),
-        })
-            .then((res) => res.json())
-            .then((res) => {
-                if (Number(res.code) === 0) {
-                    alert("用户名修改成功");
-                    dispatch(setName({name: userData.username, userId}));
-                    setEditMode(prevState => ({
-                        ...prevState,
-                        username: false
-                    }));
-                }
-                else {
-                    alert("用户名修改失败" + res.info);
-                }
-            })
-            .catch((err) => alert(FAILURE_PREFIX + err.message));
+                newname: userData.username,
+            },
+        );
+        notifySuccess("用户名已更新");
+        dispatch(setName({ name: userData.username, userId }));
+        setEditMode((prevState) => ({
+            ...prevState,
+            username: false,
+        }));
+    }
+    catch (error) {
+        notifyError("用户名修改失败：" + String(error));
     }
 };
 
-//编辑敏感信息
-export const edit = (token: string, userId: number, password: string, setPassword: React.Dispatch<React.SetStateAction<string>>, userData: { username: string; avatar: string; email: string; phone: string; password: string }, setEditMode: React.Dispatch<React.SetStateAction<{ username: boolean, email: boolean, phone: boolean, password: boolean }>>, field: string) => {
+
+export const edit = async (
+    token: string,
+    userId: number,
+    password: string,
+    setPassword: React.Dispatch<React.SetStateAction<string>>,
+    userData: { username: string; avatar: string; email: string; phone: string; password: string },
+    setEditMode: React.Dispatch<React.SetStateAction<{ username: boolean, email: boolean, phone: boolean, password: boolean }>>,
+    field: string
+) => {
     if (userData[field as keyof typeof userData] === "" || password === "") {
-        if (userData[field as keyof typeof userData] === "") {
-            message.info("请正确输入修改内容！");
-        }
-        if (password === "") {
-            message.info("请输入密码进行身份验证！");
-        }
+        notifyInfo("请输入修改内容，并使用当前密码确认身份");
+        return;
     }
-    else {
-        //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/user/edit`, {
-        fetch(`api/user/edit`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": `${token}`
-            },
-            body: JSON.stringify({
+    try {
+        await request(
+            "/api/user/edit",
+            "POST",
+            true,
+            userId,
+            {
                 user_id: userId,
                 password,
                 modified: {
-                    [field as keyof typeof userData]: userData[field as keyof typeof userData]
-                }
-            }),
-        })
-            .then((res) => res.json())
-            .then((res) => {
-                if (Number(res.code) === 0) {
-                    alert("修改成功");
-                    setPassword("");
-                    setEditMode(prevState => ({
-                        ...prevState,
-                        [field]: false
-                    }));
-                }
-                else {
-                    alert("修改失败" + res.info);
-                }
-            })
-            .catch((err) => alert(FAILURE_PREFIX + err.message));
+                    [field as keyof typeof userData]: userData[field as keyof typeof userData],
+                },
+            },
+        );
+        notifySuccess("资料已更新");
+        setPassword("");
+        setEditMode((prevState) => ({
+            ...prevState,
+            [field]: false,
+        }));
+    }
+    catch (error) {
+        notifyError("资料更新失败：" + String(error));
     }
 };
 
-//登录
-export const login = (username: string, password: string, dispatch: any, router: NextRouter) => {
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/user/login`, {
-    fetch(`api/user/login`, {
-        method: "POST",
-        body: JSON.stringify({
-            username,
-            password,
-        }),
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                dispatch(putUser({name: username, token: res.token, id: res.user_id}));
-                alert(LOGIN_SUCCESS_PREFIX + username);
-                router.push({pathname: "/home", query: {userId: res.user_id}});
-            }
-            else {
-                alert(LOGIN_FAILED + res.info);
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err));
+
+export const login = async (username: string, password: string, dispatch: any, router: NextRouter) => {
+    try {
+        const data = await request(
+            "/api/user/login",
+            "POST",
+            false,
+            undefined,
+            {
+                username,
+                password,
+            },
+        );
+        dispatch(putUser({ name: data.user?.displayName ?? username, token: data.token, id: data.user_id }));
+        notifySuccess(LOGIN_SUCCESS_PREFIX + username);
+        router.push({ pathname: "/home", query: { userId: data.user_id } });
+    }
+    catch (error) {
+        notifyError(LOGIN_FAILED + String(error));
+    }
 };
 
-//注册
-export const register = (username: string, password: string, dispatch: any, router: any) => {
-    //fetch(`http://127.0.0.1:4523/m1/4182071-0-default/user/register`, {
-    fetch(`/api/user/register`, {
-        method: "POST",
-        body: JSON.stringify({
-            username,
-            password,
-        }),
-    })
-        .then((res) => res.json())
-        .then((res) => {
-            if (Number(res.code) === 0) {
-                alert(REGISTER_SUCCESS);
-                login(username, password, dispatch, router);
-            }
-            else {
-                alert(REGISTER_FAILED + res.info);
-            }
-        })
-        .catch((err) => alert(FAILURE_PREFIX + err));
+
+export const register = async (username: string, password: string, dispatch: any, router: any) => {
+    try {
+        await request(
+            "/api/user/register",
+            "POST",
+            false,
+            undefined,
+            {
+                username,
+                password,
+            },
+        );
+        notifySuccess(REGISTER_SUCCESS);
+        await login(username, password, dispatch, router);
+    }
+    catch (error) {
+        notifyError(REGISTER_FAILED + String(error));
+    }
 };

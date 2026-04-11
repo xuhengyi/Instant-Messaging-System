@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { Drawer, Avatar, Divider, Modal, List, Button, message, Input, Popover } from "antd";
+import { Drawer, Avatar, Divider, Modal, List, Button, message, Input, Popover, Space, Switch, Tag } from "antd";
 import { RightOutlined } from "@ant-design/icons";
 import { Conversation, User, Message } from "../utils/types";
 import ChatHistory from "./ChatHistory";
-import { Invite, Notice, Accept, Quit, Owner, Admin, Remove, Requests } from "../utils/group";
+import { Invite, Notice, Accept, Quit, Owner, Admin, Remove, Requests, UpdateConversationPreferences, UpdateConversationVisibility } from "../utils/group";
 import { getFriendsList,addFriend } from "../utils/api";
 import { CreateGroupModal } from "./CreateGroup";
 
@@ -42,11 +42,18 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
     const membersToShow = expanded ? conversation?.members : conversation?.members.slice(0, 20);
     const [hoveredItem, setHoveredItem] = useState(-1);
     const [showManage, setShowManage] = useState(false);
-    const [requests, setrequests] = useState<{ userId: number, username: string, avatar: string, requestTime: number }[]>([]);
+    const [requests, setrequests] = useState<{
+        requestId: number;
+        requestTime: number;
+        summary: string;
+        requester: { userId: number; username: string; avatar: string };
+        targetUser?: { userId: number; username: string; avatar: string } | null;
+    }[]>([]);
     const [showRequest, setShowRequest] = useState(false);
 
     const isOwner = conversation?.owner === userId;
     const isAdmin = (conversation?.members.find((member) => member.userId === userId)?.isAdmin)&&(!isOwner);
+    const canDirectInvite = Boolean(isOwner || isAdmin);
 
     // test
     const [history, setHistory] = useState(false); // chat history
@@ -68,7 +75,6 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
 
     const handleShowInvite = async () => {
         if (userId > 0) {
-            await getFriendsList(token, userId, setfriendList);
             setUpdatedFriendList(friendList.filter(friend => conversation?.members.every(member => member.userId !== friend.id)));
             setShowInviteList(true);
         }
@@ -125,16 +131,20 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
     };
     const handleInvite = async (conversationId: number, inviteUserIdList: number[]) => {
         if (inviteUserIdList) {
-            const invitePromises = inviteUserIdList.map(async inviteUserId => {
+            const invitePromises = inviteUserIdList.map(async (inviteUserId) => {
                 return Invite({
                     userId,
                     inviteUserId,
                     conversationId,
                 });
             });
-            const codes = await Promise.all(invitePromises);
-            if (codes.every(code => code==="Succeed")) {
-                (isAdmin || isOwner) ? message.success("邀请成功") : message.success("申请已发送");
+            const results = await Promise.all(invitePromises);
+            if (results.every((result) => result.mode === "invite")) {
+                message.success("邀请成功");
+                setChatUpdate(Date.now());
+            }
+            else if (results.every((result) => result.mode === "request")) {
+                message.success("申请已发送，等待管理员审批");
                 setChatUpdate(Date.now());
             }
         }
@@ -191,16 +201,17 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
             setShowDrawer(false);
         }
     };
-    const handleAccept = async (requestId: number, conversationId: number) => {
-        const code = await Accept({
+    const handleAccept = async (requestId: number, conversationId: number, action: "accept" | "decline") => {
+        await Accept({
             userId,
             requestId,
             conversationId,
+            action,
         });
-        if (code==="Succeed") {
-            message.success("添加成功");
-            setChatUpdate(Date.now());
-            setrequests(requests.filter(request => request.userId !== requestId));
+        message.success(action === "accept" ? "已批准入群申请" : "已拒绝入群申请");
+        setChatUpdate(Date.now());
+        setrequests(requests.filter((request) => request.requestId !== requestId));
+        if (requests.length <= 1) {
             setShowRequest(false);
         }
     };
@@ -211,12 +222,55 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
         setShowRequest(true);
     };
 
+    const handlePreferenceChange = async (field: "isPinned" | "isMuted" | "isArchived", value: boolean) => {
+        if (!conversation) {
+            return;
+        }
+        await UpdateConversationPreferences({
+            userId,
+            conversationId: conversation.conversationId,
+            [field]: value,
+        });
+        message.success("会话偏好已更新");
+        setChatUpdate(Date.now());
+    };
+
+    const handleDiscoverableChange = async (value: boolean) => {
+        if (!conversation) {
+            return;
+        }
+        await UpdateConversationVisibility(userId, conversation.conversationId, value);
+        message.success("群聊公开发现设置已更新");
+        setChatUpdate(Date.now());
+    };
+
 
     return (
         <Drawer title="聊天信息" width={300} open={showDrawer} onClose={() => setShowDrawer(false)} closeIcon={false}>
             <div>
                 {conversation?.conversationType === "group" ? (
                     <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
+                        <Space direction="vertical" style={{ marginBottom: 12 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <span>置顶会话</span>
+                                <Switch checked={conversation?.preferences?.isPinned} onChange={(value) => handlePreferenceChange("isPinned", value)} />
+                            </div>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <span>免打扰</span>
+                                <Switch checked={conversation?.preferences?.isMuted} onChange={(value) => handlePreferenceChange("isMuted", value)} />
+                            </div>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                <span>归档</span>
+                                <Switch checked={conversation?.preferences?.isArchived} onChange={(value) => handlePreferenceChange("isArchived", value)} />
+                            </div>
+                            {(isOwner || isAdmin) && (
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span>允许公开发现</span>
+                                    <Switch checked={conversation?.isDiscoverable} onChange={handleDiscoverableChange} />
+                                </div>
+                            )}
+                        </Space>
+                        <Divider />
                         <div style={{ display: "flex", flexWrap: "wrap" }}>
                             {membersToShow?.map((member: User, index: number) => (
                                 // 如果 member 在 friendList 中，则渲染 Avatar 和其他内容
@@ -275,7 +329,7 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
                         </div>
                         <Divider />
                         <div style={{ display: "flex", justifyContent: "space-between" }} onClick={() => handleShowInvite()}>
-                            <a >邀请入群</a>
+                            <a >{canDirectInvite ? "邀请入群" : "提交入群申请"}</a>
                             <RightOutlined />
                         </div>
                         <Divider />
@@ -307,6 +361,21 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
                 )
                     : (
                         <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
+                            <Space direction="vertical" style={{ marginBottom: 12 }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span>置顶会话</span>
+                                    <Switch checked={conversation?.preferences?.isPinned} onChange={(value) => handlePreferenceChange("isPinned", value)} />
+                                </div>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span>免打扰</span>
+                                    <Switch checked={conversation?.preferences?.isMuted} onChange={(value) => handlePreferenceChange("isMuted", value)} />
+                                </div>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                    <span>归档</span>
+                                    <Switch checked={conversation?.preferences?.isArchived} onChange={(value) => handlePreferenceChange("isArchived", value)} />
+                                </div>
+                            </Space>
+                            <Divider />
                             <div style={{ display: "flex", flexWrap: "wrap" }}>
                                 {conversation?.members?.map((member: User, index: number) => (
                                     <div key={index} style={{ width: "20%", padding: "5px", boxSizing: "border-box" }}>
@@ -366,6 +435,7 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
                                     <Avatar size={28} src={friend.avatar} style={{ margin: "6px" }} />
                                     <span style={{ padding: "7px", fontSize:"1.1em" }}>{friend.username}</span>
                                     <span style={{ padding: "8px",fontSize:"0.8em", color: "gray" }}>{friend.userId===conversation?.owner ? "(群主)" : friend.isAdmin ? "(管理员)" : ""}</span>
+                                    {friend.userId === userId && <Tag color="blue">你</Tag>}
                                 </div>
                                 <div style={{ display: "flex", alignItems: "flex-end" }}>
 
@@ -397,11 +467,15 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
                         dataSource={requests}
                         renderItem={(friend) => (
                             <List.Item
-                                key={friend.userId}
+                                key={friend.requestId}
                             >
                                 <div style={{ display: "flex", alignItems: "flex-start" }}>
-                                    <Avatar size={28} src={friend.avatar} style={{ margin: "6px" }} />
-                                    <span style={{ padding: "7px" }}>{friend.username}</span>
+                                    <Avatar size={28} src={friend.targetUser?.avatar || friend.requester.avatar} style={{ margin: "6px" }} />
+                                    <div style={{ padding: "7px" }}>
+                                        <div>{friend.summary}</div>
+                                        <div style={{ color: "gray", fontSize: "12px" }}>申请人：{friend.requester.username}</div>
+                                        {friend.targetUser && <div style={{ color: "gray", fontSize: "12px" }}>目标成员：{friend.targetUser.username}</div>}
+                                    </div>
                                     <span style={{ color: "gray", marginLeft: "5px", padding: "7px" }}>{new Date(friend.requestTime).toLocaleTimeString("zh-CN", {
                                         month: "2-digit",
                                         day: "2-digit",
@@ -411,7 +485,8 @@ export const ChatInfo: React.FC<ChatInfoArgs> = ({
                                     })}</span>
                                 </div>
                                 <div style={{ display: "flex", alignItems: "flex-end" }}>
-                                    <Button style={{ margin: "2px" }} onClick={() => handleAccept(friend.userId, conversation?.conversationId!)}>同意入群</Button>
+                                    <Button style={{ margin: "2px" }} onClick={() => handleAccept(friend.requestId, conversation?.conversationId!, "accept")}>同意</Button>
+                                    <Button style={{ margin: "2px" }} danger onClick={() => handleAccept(friend.requestId, conversation?.conversationId!, "decline")}>拒绝</Button>
                                 </div>
                             </List.Item>
                         )}

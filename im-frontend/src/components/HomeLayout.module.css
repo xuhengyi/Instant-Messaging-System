@@ -17,7 +17,8 @@
   display: flex;
   background-color:#ffffff ;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
+  overflow: hidden;
 }
 
 .footer {
@@ -41,4 +42,29 @@
 }
 .listItem:hover {
   background-color: #f5f5f5;
+}
+
+@media (max-width: 768px) {
+  .layout {
+    height: 100vh;
+  }
+
+  .header {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .content {
+    max-height: calc(100vh - 170px);
+    padding: 0 8px;
+  }
+
+  .footer {
+    padding: 12px;
+  }
+
+  .sider {
+    width: 100% !important;
+    height: 100vh;
+  }
 }

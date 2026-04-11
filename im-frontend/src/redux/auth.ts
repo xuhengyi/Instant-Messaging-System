@@ -39,7 +39,7 @@ export const authSlice = createSlice({
             }
         },
         deleteUser: (state, action: PayloadAction<number>) => {
-            state.users.filter((user) => user.id !== action.payload);
+            state.users = state.users.filter((user) => user.id !== action.payload);
         },
         resetAuth: (state) => {
             state.users = [];

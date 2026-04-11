@@ -1,6 +1,6 @@
 import React, { useCallback, useRef, useState } from "react";
 import { Message, User, blankUser } from "../utils/types";
-import { Avatar, Button, Calendar, Flex, List, Modal, Popover, Select } from "antd";
+import { Avatar, Button, Calendar, Flex, Input, List, Modal, Popover, Select } from "antd";
 import type { Dayjs } from "dayjs";
 import dayjs from "dayjs";
 import { CloseOutlined } from "@ant-design/icons";
@@ -27,6 +27,7 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
 
     const [selectedMember, setSelectedMember] = useState(0);
     const [openMemberFilter, setOpenMemberFilter] = useState(false);
+    const [keyword, setKeyword] = useState("");
 
     let shownMessages = messages;
 
@@ -86,6 +87,9 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
     if (selectedMember > 0){
         shownMessages= messages.filter(message => message.senderId === selectedMember);
     }
+    if (keyword.trim()) {
+        shownMessages = shownMessages.filter((message) => message.messageBody.toLowerCase().includes(keyword.trim().toLowerCase()));
+    }
 
     const disabledDate = useCallback((currentDate: Dayjs) => {
         return shownMessages.filter(message => currentDate.isSame(dayjs(message.createTime), "day")).length === 0;
@@ -113,6 +117,7 @@ const ChatHistory: React.FC<ChatHistoryProps> = ({
                     </Popover>
                     {selectedMember > 0 && <CloseOutlined onClick={() => {setSelectedMember(0);}} style={{ cursor: "pointer" }}/>}
                 </Flex>
+                <Input.Search placeholder="搜索当前会话消息" allowClear value={keyword} onChange={(event) => setKeyword(event.target.value)} style={{ width: 220 }} />
             </Flex>
             <List
                 style={{maxHeight: "65vh", overflowY: "auto",marginTop:"2%"}}

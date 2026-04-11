@@ -16,6 +16,7 @@ const customConfig = {
     moduleNameMapper: {
         "^@/components(.*)$": "<rootDir>/src/components$1"
     },
+    modulePathIgnorePatterns: ["<rootDir>/.next/"],
     // A list of paths to modules that run some code to configure or set up the testing framework before each test
     setupFilesAfterEnv: ["./jest.setup.js"],
     // By default jest will use a node environment, so DOM elements (like document) will be undefined without this
